@@ -15,8 +15,11 @@ DAYS_AHEAD = int(os.environ.get("DAYS_AHEAD", "2"))
 OUT = sys.argv[1] if len(sys.argv) > 1 else "_site/kalender.png"
 ICS_FILE = os.environ.get("ICS_FILE")
 ICS_URL = os.environ.get("ICS_URL")
+ABFALL_ICS = os.environ.get("ABFALL_ICS")
 WEATHER_LAT, WEATHER_LON = 51.2167, 6.9167
 WEATHER_BLOCK_Y = HEIGHT - 260
+ABFALL_BLOCK_Y = WEATHER_BLOCK_Y - 135
+CALENDAR_END_Y = ABFALL_BLOCK_Y - 30
 
 WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 FONT_CANDIDATES = {
@@ -40,6 +43,12 @@ def load_calendar():
     response = requests.get(ICS_URL, timeout=30)
     response.raise_for_status()
     return Calendar.from_ical(response.content)
+
+
+def load_abfall():
+    if not ABFALL_ICS:
+        return None
+    return Calendar.from_ical(ABFALL_ICS.encode("utf-8"))
 
 
 def font(size, bold=False):
@@ -119,6 +128,34 @@ def draw_icon(draw, code, x, y, size):
         )
 
 
+def draw_bin(draw, x, y, size, fill):
+    """Zeichnet eine Mülltonne; die Füllung unterscheidet die Tonnenarten in Graustufen."""
+    s = size / 100
+    def p(v):
+        return int(v * s)
+
+    draw.rectangle((x + p(8), y + p(12), x + p(92), y + p(26)), fill=0)
+    draw.polygon(
+        [(x + p(18), y + p(30)), (x + p(82), y + p(30)), (x + p(76), y + p(95)), (x + p(24), y + p(95))],
+        fill=fill, outline=0,
+    )
+    draw.line((x + p(38), y + p(45), x + p(40), y + p(80)), fill=0, width=max(2, p(4)))
+    draw.line((x + p(62), y + p(45), x + p(60), y + p(80)), fill=0, width=max(2, p(4)))
+
+
+def bin_fill(summary):
+    name = summary.lower()
+    if "rest" in name:
+        return 0
+    if "bio" in name:
+        return 120
+    if "papier" in name:
+        return 230
+    if "gelb" in name or "wertstoff" in name or "verpackung" in name:
+        return 175
+    return 90
+
+
 WEATHER_TEXT = {
     0: "Klar", 1: "Überwiegend klar", 2: "Teilweise bewölkt", 3: "Bedeckt",
     45: "Nebel", 48: "Nebel", 51: "Leichter Nieselregen", 53: "Nieselregen",
@@ -140,6 +177,33 @@ def render_weather(draw, weather, days):
         draw.text((x + 10, WEATHER_BLOCK_Y + 165), WEATHER_TEXT.get(day["code"], ""), font=font(20), fill=0)
         draw.text((x + 10, WEATHER_BLOCK_Y + 190), f"{day['tmin']:.0f}–{day['tmax']:.0f} °C", font=font(24), fill=0)
         draw.text((x + 10, WEATHER_BLOCK_Y + 218), f"Regen {day['rain']:.0f} %", font=font(22), fill=60)
+
+
+def render_abfall(draw, pickups, today):
+    margin = 30
+    draw.line((margin, ABFALL_BLOCK_Y - 10, WIDTH - margin, ABFALL_BLOCK_Y - 10), fill=0, width=3)
+    if not pickups:
+        draw.text((margin, ABFALL_BLOCK_Y + 30), "Keine Abfuhr in den nächsten Tagen", font=font(22), fill=110)
+        return
+    col_w = (WIDTH - 2 * margin) // min(4, len(pickups))
+    for i, (day, summary) in enumerate(pickups[:4]):
+        x = margin + i * col_w
+        offset = (day - today).days
+        when = {0: "heute", 1: "morgen"}.get(offset, f"{WEEKDAYS[day.weekday()]} {day.strftime('%d.%m.')}")
+        draw_bin(draw, x + 10, ABFALL_BLOCK_Y, 64, bin_fill(summary))
+        draw.text((x + 10, ABFALL_BLOCK_Y + 70), when, font=font(22, bold=True), fill=0)
+        draw.text((x + 10, ABFALL_BLOCK_Y + 96), summary, font=font(20), fill=0)
+
+
+def collect_abfall(cal, start, end):
+    pickups = []
+    for ev in recurring_ical_events.of(cal).between(start, end):
+        dtstart = ev.get("DTSTART").dt
+        if isinstance(dtstart, datetime):
+            dtstart = dtstart.astimezone(TZ) if dtstart.tzinfo else dtstart.replace(tzinfo=TZ)
+            dtstart = dtstart.date()
+        pickups.append((dtstart, str(ev.get("SUMMARY", "Abfuhr"))))
+    return sorted(pickups)
 
 
 def collect_events(cal, start, end):
@@ -164,7 +228,7 @@ def collect_events(cal, start, end):
     return events
 
 
-def render(events, now, weather):
+def render(events, now, weather, pickups):
     img = Image.new("L", (WIDTH, HEIGHT), 255)
     draw = ImageDraw.Draw(img)
     margin = 30
@@ -176,7 +240,7 @@ def render(events, now, weather):
     today = now.date()
     for offset in range(DAYS_AHEAD):
         day = today + timedelta(days=offset)
-        if y > WEATHER_BLOCK_Y - 40:
+        if y > CALENDAR_END_Y:
             break
         label = f"{WEEKDAYS[day.weekday()]} {day.strftime('%d.%m.')}"
         if offset == 0:
@@ -188,13 +252,15 @@ def render(events, now, weather):
             draw.text((margin + 20, y), "keine Termine", font=font(24), fill=110)
             y += 38
         for _, time_str, summary in day_events:
-            if y > WEATHER_BLOCK_Y - 40:
+            if y > CALENDAR_END_Y:
                 break
             draw.text((margin + 20, y), f"{time_str}  {summary}", font=font(24), fill=0)
             y += 38
         y += 14
         draw.line((margin, y - 7, WIDTH - margin, y - 7), fill=160, width=1)
 
+    if pickups is not None:
+        render_abfall(draw, pickups, today)
     if weather:
         render_weather(draw, weather, weather[0:3])
 
@@ -210,12 +276,20 @@ def main():
     cal = load_calendar()
     events = collect_events(cal, start, end)
     print(f"{len(events)} Termine gefunden")
+    pickups = None
+    try:
+        abfall = load_abfall()
+        if abfall is not None:
+            pickups = collect_abfall(abfall, start, start + timedelta(days=3))
+            print(f"{len(pickups)} Abfuhren gefunden")
+    except ValueError as exc:
+        print("Abfallkalender nicht lesbar:", exc)
     try:
         weather = fetch_weather()
     except requests.RequestException as exc:
         print("Wetter nicht verfügbar:", exc)
         weather = []
-    render(events, now, weather)
+    render(events, now, weather, pickups)
 
 
 if __name__ == "__main__":
