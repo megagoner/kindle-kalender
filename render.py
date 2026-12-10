@@ -17,8 +17,8 @@ ICS_FILE = os.environ.get("ICS_FILE")
 ICS_URL = os.environ.get("ICS_URL")
 ABFALL_ICS = os.environ.get("ABFALL_ICS")
 WEATHER_LAT, WEATHER_LON = 51.2167, 6.9167
-WEATHER_BLOCK_Y = HEIGHT - 290
-ABFALL_BLOCK_Y = WEATHER_BLOCK_Y - 150
+WEATHER_BLOCK_Y = HEIGHT - 324
+ABFALL_BLOCK_Y = WEATHER_BLOCK_Y - 140
 CALENDAR_END_Y = ABFALL_BLOCK_Y - 30
 
 WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
@@ -152,7 +152,7 @@ def bin_fill(summary):
     if "bio" in name:
         return 120
     if "papier" in name:
-        return 230
+        return 255
     if "gelb" in name or "wertstoff" in name or "verpackung" in name:
         return 175
     return 90
@@ -170,15 +170,28 @@ WEATHER_TEXT = {
 def render_weather(draw, weather, days):
     margin = 30
     draw.line((margin, WEATHER_BLOCK_Y - 10, WIDTH - margin, WEATHER_BLOCK_Y - 10), fill=0, width=3)
+    today = days[0]
+    draw.text((margin, WEATHER_BLOCK_Y), f"{today['tmax']:.0f}°", font=font(60, bold=True), fill=0)
+    draw.text((margin + 110, WEATHER_BLOCK_Y + 14), WEATHER_TEXT.get(today["code"], ""), font=font(24), fill=0)
+    draw.text(
+        (margin + 110, WEATHER_BLOCK_Y + 44),
+        f"{today['tmin']:.0f}–{today['tmax']:.0f} °C  ·  Regen {today['rain']:.0f} %",
+        font=font(22), fill=60,
+    )
+    place = "ERKRATH"
+    draw.text((WIDTH - margin - draw.textlength(place, font=font(18)), WEATHER_BLOCK_Y + 14), place, font=font(18), fill=110)
+
+    tile_y = WEATHER_BLOCK_Y + 80
     col_w = (WIDTH - 2 * margin) // max(1, len(days))
     for i, day in enumerate(days):
         x = margin + i * col_w
+        draw.rounded_rectangle((x + 5, tile_y, x + col_w - 5, tile_y + 160), radius=14, fill=240)
         label = f"{WEEKDAYS[day['date'].weekday()]} {day['date'].strftime('%d.%m.')}"
-        draw.text((x + 10, WEATHER_BLOCK_Y), label, font=font(28, bold=True), fill=0)
-        draw_icon(draw, day["code"], x + 10, WEATHER_BLOCK_Y + 45, 110)
-        draw.text((x + 10, WEATHER_BLOCK_Y + 165), WEATHER_TEXT.get(day["code"], ""), font=font(20), fill=0)
-        draw.text((x + 10, WEATHER_BLOCK_Y + 190), f"{day['tmin']:.0f}–{day['tmax']:.0f} °C", font=font(24), fill=0)
-        draw.text((x + 10, WEATHER_BLOCK_Y + 218), f"Regen {day['rain']:.0f} %", font=font(22), fill=60)
+        draw.text((x + 16, tile_y + 10), label, font=font(24, bold=True), fill=0)
+        draw_icon(draw, day["code"], x + 16, tile_y + 40, 70)
+        draw.text((x + 96, tile_y + 52), f"{day['tmax']:.0f}°", font=font(26, bold=True), fill=0)
+        draw.text((x + 96, tile_y + 84), f"{day['tmin']:.0f}°", font=font(22), fill=60)
+        draw.text((x + 16, tile_y + 124), f"Regen {day['rain']:.0f} %", font=font(20), fill=60)
 
 
 def render_abfall(draw, pickups, today):
@@ -192,9 +205,10 @@ def render_abfall(draw, pickups, today):
         x = margin + i * col_w
         offset = (day - today).days
         when = {0: "heute", 1: "morgen"}.get(offset, f"{WEEKDAYS[day.weekday()]} {day.strftime('%d.%m.')}")
-        draw_bin(draw, x + 10, ABFALL_BLOCK_Y, 64, bin_fill(summary))
-        draw.text((x + 10, ABFALL_BLOCK_Y + 70), when, font=font(22, bold=True), fill=0)
-        draw.text((x + 10, ABFALL_BLOCK_Y + 96), summary, font=font(20), fill=0)
+        draw.rounded_rectangle((x + 5, ABFALL_BLOCK_Y, x + col_w - 5, ABFALL_BLOCK_Y + 124), radius=14, fill=240)
+        draw_bin(draw, x + 16, ABFALL_BLOCK_Y + 10, 52, bin_fill(summary))
+        draw.text((x + 16, ABFALL_BLOCK_Y + 66), when, font=font(22, bold=True), fill=0)
+        draw.text((x + 16, ABFALL_BLOCK_Y + 94), summary, font=font(20), fill=0)
 
 
 def collect_abfall(cal, start, end):
@@ -252,10 +266,10 @@ def render(events, now, weather, pickups):
     draw = ImageDraw.Draw(img)
     margin = 30
 
-    draw.text((margin, 18), "Mein Kalender", font=font(44, bold=True), fill=0)
+    draw.text((margin, 14), WEEKDAYS_LONG[now.weekday()], font=font(54, bold=True), fill=0)
     draw.text(
         (margin, 74),
-        f"{WEEKDAYS_LONG[now.weekday()]}, {now.day}. {MONTHS[now.month - 1]} {now.year}",
+        f"{now.day}. {MONTHS[now.month - 1]} {now.year}  ·  KW {now.isocalendar()[1]}",
         font=font(24), fill=60,
     )
     draw_calendar_icon(draw, WIDTH - margin - 70, 22, 70)
