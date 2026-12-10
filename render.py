@@ -17,11 +17,13 @@ ICS_FILE = os.environ.get("ICS_FILE")
 ICS_URL = os.environ.get("ICS_URL")
 ABFALL_ICS = os.environ.get("ABFALL_ICS")
 WEATHER_LAT, WEATHER_LON = 51.2167, 6.9167
-WEATHER_BLOCK_Y = HEIGHT - 260
-ABFALL_BLOCK_Y = WEATHER_BLOCK_Y - 135
+WEATHER_BLOCK_Y = HEIGHT - 290
+ABFALL_BLOCK_Y = WEATHER_BLOCK_Y - 150
 CALENDAR_END_Y = ABFALL_BLOCK_Y - 30
 
 WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
+WEEKDAYS_LONG = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
+MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"]
 FONT_CANDIDATES = {
     False: [
         "/System/Library/Fonts/Supplemental/Arial.ttf",
@@ -228,15 +230,38 @@ def collect_events(cal, start, end):
     return events
 
 
+def draw_calendar_icon(draw, x, y, size):
+    """Zeichnet ein kleines Kalender-Symbol für den Kopfbereich."""
+    s = size / 100
+    def p(v):
+        return int(v * s)
+
+    draw.rounded_rectangle((x, y + p(8), x + size, y + size), radius=p(10), outline=0, width=3, fill=255)
+    draw.rectangle((x, y + p(8), x + size, y + p(32)), fill=0)
+    for rx in (p(25), p(70)):
+        draw.rounded_rectangle((x + rx - p(4), y, x + rx + p(4), y + p(22)), radius=p(3), fill=0)
+    for r in range(3):
+        for c in range(4):
+            cx, cy = x + p(14 + c * 20), y + p(42 + r * 18)
+            fill = 0 if (r, c) == (0, 1) else 200
+            draw.rectangle((cx, cy, cx + p(12), cy + p(12)), fill=fill)
+
+
 def render(events, now, weather, pickups):
     img = Image.new("L", (WIDTH, HEIGHT), 255)
     draw = ImageDraw.Draw(img)
     margin = 30
 
-    draw.text((margin, 25), now.strftime("Stand %d.%m.%Y %H:%M"), font=font(26), fill=0)
-    draw.line((margin, 75, WIDTH - margin, 75), fill=0, width=3)
+    draw.text((margin, 18), "Mein Kalender", font=font(44, bold=True), fill=0)
+    draw.text(
+        (margin, 74),
+        f"{WEEKDAYS_LONG[now.weekday()]}, {now.day}. {MONTHS[now.month - 1]} {now.year}",
+        font=font(24), fill=60,
+    )
+    draw_calendar_icon(draw, WIDTH - margin - 70, 22, 70)
+    draw.line((margin, 120, WIDTH - margin, 120), fill=0, width=3)
 
-    y = 95
+    y = 140
     today = now.date()
     for offset in range(DAYS_AHEAD):
         day = today + timedelta(days=offset)
@@ -263,6 +288,11 @@ def render(events, now, weather, pickups):
         render_abfall(draw, pickups, today)
     if weather:
         render_weather(draw, weather, weather[0:3])
+
+    stamp = now.strftime("Stand %d.%m.%Y %H:%M")
+    stamp_font = font(22)
+    stamp_w = draw.textlength(stamp, font=stamp_font)
+    draw.text((WIDTH - margin - stamp_w, HEIGHT - 40), stamp, font=stamp_font, fill=110)
 
     os.makedirs(os.path.dirname(OUT) or ".", exist_ok=True)
     img.save(OUT, format="PNG", optimize=True)
