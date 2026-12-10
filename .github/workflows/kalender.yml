@@ -40,6 +40,9 @@ jobs:
         with:
           path: _site
 
+      - name: Kurz warten, bis das Artefakt verfügbar ist
+        run: sleep 20
+
       - name: Veröffentlichen
         id: deployment
         uses: actions/deploy-pages@v4
