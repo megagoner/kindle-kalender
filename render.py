@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 WIDTH, HEIGHT = 758, 1024
 TZ = ZoneInfo(os.environ.get("TZ_NAME", "Europe/Berlin"))
-DAYS_AHEAD = int(os.environ.get("DAYS_AHEAD", "7"))
+DAYS_AHEAD = int(os.environ.get("DAYS_AHEAD", "2"))
 OUT = sys.argv[1] if len(sys.argv) > 1 else "_site/kalender.png"
 ICS_FILE = os.environ.get("ICS_FILE")
 ICS_URL = os.environ.get("ICS_URL")
@@ -51,6 +51,14 @@ def collect_events(cal, start, end):
     for ev in recurring_ical_events.of(cal).between(start, end):
         dtstart = ev.get("DTSTART").dt
         summary = str(ev.get("SUMMARY", "(ohne Titel)"))
+        categories = ev.get("CATEGORIES")
+        if categories is not None:
+            cats = ", ".join(str(c) for c in categories.cats)
+            if cats:
+                summary = f"[{cats}] {summary}"
+        location = ev.get("LOCATION")
+        if location:
+            summary = f"{summary} ({location})"
         if isinstance(dtstart, datetime):
             when = dtstart.astimezone(TZ) if dtstart.tzinfo else dtstart.replace(tzinfo=TZ)
             events.append((when.date(), when.strftime("%H:%M"), summary))
