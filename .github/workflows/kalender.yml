@@ -33,6 +33,7 @@ jobs:
       - name: Kalender-Bild erzeugen
         env:
           ICS_URL: ${{ secrets.ICS_URL }}
+          ABFALL_ICS: ${{ secrets.ABFALL_ICS }}
           TZ_NAME: Europe/Berlin
         run: python render.py _site/kalender.png
 
