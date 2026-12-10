@@ -196,7 +196,7 @@ def render(events, now, weather):
         draw.line((margin, y - 7, WIDTH - margin, y - 7), fill=160, width=1)
 
     if weather:
-        render_weather(draw, weather, weather[1:3])
+        render_weather(draw, weather, weather[0:3])
 
     os.makedirs(os.path.dirname(OUT) or ".", exist_ok=True)
     img.save(OUT, format="PNG", optimize=True)
